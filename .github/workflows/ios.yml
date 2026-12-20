@@ -103,6 +103,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Install flutterfire_cli
+        run: |
+          # The Firebase Crashlytics Xcode run-script phase calls `flutterfire
+          # upload-crashlytics-symbols`; without the CLI on PATH the build fails
+          # at PhaseScriptExecution.
+          dart pub global activate flutterfire_cli
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
       - name: Write assets/env from secrets
         env:
           ENV_FILE: ${{ secrets.ENV_FILE }}
@@ -201,6 +209,14 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+
+      - name: Install flutterfire_cli
+        run: |
+          # The Firebase Crashlytics Xcode run-script phase calls `flutterfire
+          # upload-crashlytics-symbols`; without the CLI on PATH the build fails
+          # at PhaseScriptExecution.
+          dart pub global activate flutterfire_cli
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
       - name: Write assets/env from secrets
         env:
