@@ -117,3 +117,6 @@ assets/env
 
 # Never commit service-account keys
 functions/service-account.json
+
+# Release keystore decoded in CI
+android/app/upload-keystore.jks

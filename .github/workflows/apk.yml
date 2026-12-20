@@ -125,7 +125,9 @@ jobs:
             echo "No KEYSTORE_BASE64 secret: building the debug variant."
             exit 0
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
+          # storeFile in key.properties is relative to the :app module, so the file
+          # has to land in android/app/, not android/.
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
           {
             echo "storePassword=$KEYSTORE_PASSWORD"
             echo "keyPassword=$KEY_PASSWORD"
@@ -264,7 +266,9 @@ jobs:
             echo "No KEYSTORE_BASE64 secret: an unsigned AAB is not useful, skipping the bundle build."
             exit 0
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
+          # storeFile in key.properties is relative to the :app module, so the file
+          # has to land in android/app/, not android/.
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/upload-keystore.jks
           {
             echo "storePassword=$KEYSTORE_PASSWORD"
             echo "keyPassword=$KEY_PASSWORD"
