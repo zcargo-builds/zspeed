@@ -219,13 +219,16 @@ jobs:
           echo "path=$NAME" >> "$GITHUB_OUTPUT"
 
       - name: Publish APK on the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: ${{ steps.artifact.outputs.path }}
-          fail_on_unmatched_files: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The release job owns the release; this only uploads onto it. gh is
+          # idempotent with --clobber, and unlike action-gh-release it never
+          # tries to create the release again (which 422s when another workflow
+          # run created it first).
+          gh release upload "${{ needs.release.outputs.tag }}" \
+            "${{ steps.artifact.outputs.path }}" \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
   aab:
     name: AAB
@@ -388,10 +391,9 @@ jobs:
 
       - name: Publish AAB on the release
         if: steps.signing.outputs.signed == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: ${{ steps.artifact.outputs.path }}
-          fail_on_unmatched_files: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ needs.release.outputs.tag }}" \
+            "${{ steps.artifact.outputs.path }}" \
+            --repo "$GITHUB_REPOSITORY" --clobber

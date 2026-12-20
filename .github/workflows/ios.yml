@@ -367,15 +367,13 @@ jobs:
           echo "sha=zspeed-${TAG}-release.ipa.sha256" >> "$GITHUB_OUTPUT"
 
       - name: Publish the IPA on the release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.release.outputs.tag }}
-          files: |
-            ${{ steps.artifact.outputs.path }}
-            ${{ steps.artifact.outputs.sha }}
-          fail_on_unmatched_files: true
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ needs.release.outputs.tag }}" \
+            "${{ steps.artifact.outputs.path }}" \
+            "${{ steps.artifact.outputs.sha }}" \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       # Off by default. Turn it on from the Actions tab (workflow_dispatch ->
       # upload) once the app record exists in App Store Connect. Requires an
