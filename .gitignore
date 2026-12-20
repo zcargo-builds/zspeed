@@ -86,7 +86,7 @@ Thumbs.db
 # Firebase config files
 # android/app/google-services.json is client config (safe to publish) and is committed
 android/app/key.properties
-firebase.json
+# firebase.json is committed: the Crashlytics symbol-upload phase needs it
 
 # Archive files
 *.rar

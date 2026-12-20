@@ -1,0 +1,13 @@
+{
+  "flutter": {
+    "platforms": {
+      "ios": {
+        "default": {
+          "projectId": "zspeed",
+          "appId": "1:1048229753879:ios:45a611050e88f67d295852",
+          "uploadDebugSymbols": true
+        }
+      }
+    }
+  }
+}
