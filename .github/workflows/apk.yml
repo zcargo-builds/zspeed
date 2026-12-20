@@ -268,19 +268,31 @@ jobs:
           fi
           ls "$SDK_ROOT/platforms"
 
-      - name: Add Maven Central mirror and Gradle retry settings
+      - name: Point Maven Central at Google's mirror
         run: |
           mkdir -p ~/.gradle
           cat > ~/.gradle/init.gradle <<'INIT'
-          // Prefer Google's mirror of Maven Central (Central rate-limits CI runners),
-          // and keep Central itself as a fallback for anything the mirror lacks.
+          // CI runners get rate-limited (HTTP 429) by repo.maven.apache.org. Google
+          // mirrors Maven Central, so rewrite Central's URL to the mirror and keep
+          // every other repository untouched.
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def swap = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                          repo.url = mirror
+                      }
+                  }
+              }
+          }
           settingsEvaluated { settings ->
-              settings.pluginManagement.repositories.maven { url = mirror }
+              swap(settings.pluginManagement.repositories)
+              swap(settings.dependencyResolutionManagement.repositories)
           }
           allprojects { p ->
-              p.buildscript.repositories.maven { url = mirror }
-              p.repositories.maven { url = mirror }
+              swap(p.buildscript.repositories)
+              swap(p.repositories)
           }
           INIT
           echo "Gradle init script written"
