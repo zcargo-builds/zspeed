@@ -82,19 +82,31 @@ jobs:
           fi
           ls "$SDK_ROOT/platforms"
 
-      - name: Add Maven Central mirror and Gradle retry settings
+      - name: Point Maven Central at Google's mirror
         run: |
           mkdir -p ~/.gradle
           cat > ~/.gradle/init.gradle <<'INIT'
-          // Prefer Google's mirror of Maven Central (Central rate-limits CI runners),
-          // and keep Central itself as a fallback for anything the mirror lacks.
+          // CI runners get rate-limited (HTTP 429) by repo.maven.apache.org. Google
+          // mirrors Maven Central, so rewrite Central's URL to the mirror and keep
+          // every other repository untouched.
           def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          def swap = { repos ->
+              repos.all { repo ->
+                  if (repo instanceof MavenArtifactRepository) {
+                      def u = repo.url.toString()
+                      if (u.contains('repo.maven.apache.org') || u.contains('repo1.maven.org')) {
+                          repo.url = mirror
+                      }
+                  }
+              }
+          }
           settingsEvaluated { settings ->
-              settings.pluginManagement.repositories.maven { url = mirror }
+              swap(settings.pluginManagement.repositories)
+              swap(settings.dependencyResolutionManagement.repositories)
           }
           allprojects { p ->
-              p.buildscript.repositories.maven { url = mirror }
-              p.repositories.maven { url = mirror }
+              swap(p.buildscript.repositories)
+              swap(p.repositories)
           }
           INIT
           echo "Gradle init script written"
@@ -169,25 +181,25 @@ jobs:
       - name: Build signed release APK
         if: steps.signing.outputs.signed == 'true'
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             echo "release APK build, attempt $attempt"
             if flutter build apk --release; then exit 0; fi
-            echo "attempt $attempt failed, retrying in 30s"
-            sleep 30
+            echo "attempt $attempt failed, retrying in 45s"
+            sleep 45
           done
-          echo "::error::release APK build failed after 3 attempts"
+          echo "::error::release APK build failed after 4 attempts"
           exit 1
 
       - name: Build debug APK
         if: steps.signing.outputs.signed != 'true'
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             echo "debug APK build, attempt $attempt"
             if flutter build apk --debug; then exit 0; fi
-            echo "attempt $attempt failed, retrying in 30s"
-            sleep 30
+            echo "attempt $attempt failed, retrying in 45s"
+            sleep 45
           done
-          echo "::error::debug APK build failed after 3 attempts"
+          echo "::error::debug APK build failed after 4 attempts"
           exit 1
 
       - name: Collect APK
@@ -343,13 +355,13 @@ jobs:
       - name: Build signed release AAB
         if: steps.signing.outputs.signed == 'true'
         run: |
-          for attempt in 1 2 3; do
+          for attempt in 1 2 3 4; do
             echo "release AAB build, attempt $attempt"
             if flutter build appbundle --release; then exit 0; fi
-            echo "attempt $attempt failed, retrying in 30s"
-            sleep 30
+            echo "attempt $attempt failed, retrying in 45s"
+            sleep 45
           done
-          echo "::error::release AAB build failed after 3 attempts"
+          echo "::error::release AAB build failed after 4 attempts"
           exit 1
 
       - name: Collect AAB
