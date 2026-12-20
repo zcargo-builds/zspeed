@@ -1,0 +1,119 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/node_modules/
+/coverage/
+.packages
+.flutter-plugins
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+# Flutter
+**/android/**/gradle-wrapper.jar
+**/android/.gradle
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/key.properties
+**/android/**/GeneratedPluginRegistrant.java
+**/ios/**/*.mode1v3
+**/ios/**/*.mode2v3
+**/ios/**/*.moved-aside
+**/ios/**/*.pbxuser
+**/ios/**/*.perspectivev3
+**/ios/**/*sync/
+**/ios/.symlinks/
+**/ios/Flutter/App.framework
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Flutter/Generated.xcconfig
+**/ios/Flutter/ephemeral/
+**/ios/ServiceDefinitions.json
+**/ios/Runner/GeneratedPluginRegistrant.*
+
+# IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# VS Code
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Firebase config files
+# android/app/google-services.json is client config (safe to publish) and is committed
+android/app/key.properties
+firebase.json
+
+# Archive files
+*.rar
+*.zip
+*.7z
+
+# IDE files
+.vscode/
+.idea/
+
+# Environment variables
+.env
+.env*
+# Firebase service account keys (never commit these)
+scripts/serviceAccountKey.json
+serviceAccountKey.json
+
+# Secrets: injected in CI from repository secrets, never committed
+android/key.properties
+# android/app/google-services.json is client config (safe to publish) and is committed
+android/upload-keystore.jks
+*.jks
+*.keystore
+zspeed-firebase-adminsdk-*.json
+
+# Runtime environment file (keys). Written from the ENV_FILE secret in CI.
+assets/env
+
+# Never commit service-account keys
+functions/service-account.json
