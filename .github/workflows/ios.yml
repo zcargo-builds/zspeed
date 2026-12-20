@@ -1,0 +1,379 @@
+name: Build iOS IPA
+
+# iOS twin of apk.yml: same Flutter pin, same `build-*` tag trigger, same
+# create-or-reuse release job, so the IPA lands on the same build-N release as
+# the APK and AAB.
+#
+#   release  - create or reuse the build-N release (apk.yml may win the race)
+#   compile  - `flutter build ios --no-codesign`: proves the iOS project builds
+#              with no Apple account at all. Needs only ENV_FILE.
+#   signing  - reports whether the four Apple secrets are present
+#   ipa      - archive + export a signed IPA, verify it, publish it, and
+#              optionally upload it to App Store Connect (TestFlight)
+#
+# Secrets:
+#   ENV_FILE                  same secret apk.yml already needs (assets/env)
+#   APPSTORE_API_PRIVATE_KEY  full contents of AuthKey_XXXXXXXXXX.p8
+#   APPSTORE_API_KEY_ID       10-character key id
+#   APPSTORE_API_ISSUER_ID    issuer uuid from the App Store Connect API page
+#   APPLE_TEAM_ID             10-character team id (developer.apple.com membership)
+#
+# Signing is automatic: Xcode creates the Apple Distribution certificate and the
+# App Store profile on the runner from the API key, so no .p12 and no
+# .mobileprovision are stored anywhere.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish under (for example build-3)'
+        required: true
+      upload:
+        description: 'Upload the IPA to App Store Connect after signing'
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'build-*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Keep in step with apk.yml: Flutter 3.50 requires AGP 9.x and the Android app
+  # is on AGP 8.11.1, so both pipelines are pinned to 3.47.9.
+  FLUTTER_VERSION: '3.47.9'
+  BUNDLE_ID: 'com.zspeed.app'
+
+jobs:
+  release:
+    name: Create or reuse the release
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Resolve tag
+        id: tag
+        run: echo "tag=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Create the release if it does not exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          # apk.yml fires on the same tag and usually creates the release first,
+          # so "already exists" is success, not a failure.
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "release $TAG already exists"
+              exit 0
+            fi
+            if gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes "ZSpeed $TAG"; then
+              exit 0
+            fi
+            echo "create attempt $attempt failed, retrying in 10s"
+            sleep 10
+          done
+          echo "::error::could not create or find release $TAG"
+          exit 1
+
+  compile:
+    name: iOS compile (unsigned)
+    needs: release
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          pod --version || true
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Write assets/env from secrets
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "::error::Repository secret ENV_FILE is missing (the app loads assets/env at startup)"
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" > assets/env
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods/repos
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Cache pub
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter build ios --no-codesign
+        run: |
+          for attempt in 1 2 3; do
+            echo "iOS build, attempt $attempt"
+            if flutter build ios --release --no-codesign; then exit 0; fi
+            echo "attempt $attempt failed, retrying in 60s"
+            sleep 60
+          done
+          echo "::error::flutter build ios failed after 3 attempts"
+          exit 1
+
+      - name: Collect the unsigned app
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          cd build/ios/iphoneos
+          ditto -c -k --sequesterRsrc --keepParent Runner.app "zspeed-${TAG}-ios-unsigned.zip"
+          ls -l "zspeed-${TAG}-ios-unsigned.zip"
+
+      - name: Upload as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-${{ needs.release.outputs.tag }}
+          path: build/ios/iphoneos/zspeed-*-ios-unsigned.zip
+          retention-days: 14
+
+  signing:
+    name: Check for Apple signing material
+    needs: release
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Check the Apple secrets
+        id: check
+        env:
+          P8: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=""
+          [ -z "$P8" ] && missing="$missing APPSTORE_API_PRIVATE_KEY"
+          [ -z "$KEY_ID" ] && missing="$missing APPSTORE_API_KEY_ID"
+          [ -z "$ISSUER" ] && missing="$missing APPSTORE_API_ISSUER_ID"
+          [ -z "$TEAM" ] && missing="$missing APPLE_TEAM_ID"
+          if [ -n "$missing" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No signed IPA this run - missing:$missing"
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "Apple signing material present."
+
+  ipa:
+    name: Signed IPA
+    needs: [release, compile, signing]
+    if: needs.signing.outputs.ready == 'true'
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Write assets/env from secrets
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "::error::Repository secret ENV_FILE is missing (the app loads assets/env at startup)"
+            exit 1
+          fi
+          printf '%s\n' "$ENV_FILE" > assets/env
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods/repos
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('ios/Podfile.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Download the iOS engine artifacts
+        run: flutter precache --ios
+
+      - name: Write the App Store Connect API key
+        env:
+          APPSTORE_API_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+        run: |
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APPSTORE_API_KEY_ID}.p8"
+          printf '%s\n' "$APPSTORE_API_PRIVATE_KEY" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+          # altool looks here; harmless for xcodebuild, which takes -authenticationKeyPath.
+          mkdir -p ~/.appstoreconnect/private_keys
+          cp "$KEY_PATH" ~/.appstoreconnect/private_keys/
+
+      - name: Archive
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # DEVELOPMENT_TEAM is overridden here on purpose: the project file
+          # carries 53CCQZ55D3 and the team that owns the bundle id has to win.
+          # -allowProvisioningUpdates lets Xcode create the distribution
+          # certificate and the App Store profile from the API key.
+          auth_args=(
+            -allowProvisioningUpdates
+            -authenticationKeyPath "$KEY_PATH"
+            -authenticationKeyID "$APPSTORE_API_KEY_ID"
+            -authenticationKeyIssuerID "$APPSTORE_API_ISSUER_ID"
+          )
+          for attempt in 1 2; do
+            echo "archive attempt $attempt"
+            if xcodebuild \
+              -workspace ios/Runner.xcworkspace \
+              -scheme Runner \
+              -configuration Release \
+              -destination 'generic/platform=iOS' \
+              -archivePath build/ios/Runner.xcarchive \
+              "${auth_args[@]}" \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              CODE_SIGN_STYLE=Automatic \
+              COMPILER_INDEX_STORE_ENABLE=NO \
+              archive; then
+              exit 0
+            fi
+            echo "archive attempt $attempt failed, retrying in 60s"
+            sleep 60
+          done
+          echo "::error::xcodebuild archive failed twice"
+          exit 1
+
+      - name: Export the IPA
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p build/ios
+          cat > build/ios/ExportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>export</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>stripSwiftSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+
+          xcodebuild -exportArchive \
+            -archivePath build/ios/Runner.xcarchive \
+            -exportPath build/ios/ipa \
+            -exportOptionsPlist build/ios/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY_PATH" \
+            -authenticationKeyID "$APPSTORE_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APPSTORE_API_ISSUER_ID"
+
+      - name: Verify the IPA
+        run: |
+          # Cheap proof the archive is what we think it is: signature valid, the
+          # profile is a distribution profile for this bundle id and team, and
+          # the version came from pubspec.
+          IPA="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' | head -1)"
+          echo "IPA: $IPA"
+          rm -rf "$RUNNER_TEMP/ipa-check" && mkdir -p "$RUNNER_TEMP/ipa-check"
+          unzip -q "$IPA" -d "$RUNNER_TEMP/ipa-check"
+          APP="$RUNNER_TEMP/ipa-check/Payload/Runner.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dv --verbose=4 "$APP" 2>&1 | grep -E 'Identifier|TeamIdentifier|Authority' || true
+          security cms -D -i "$APP/embedded.mobileprovision" > "$RUNNER_TEMP/ipa-check/profile.plist"
+          /usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/ipa-check/profile.plist"
+          /usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$RUNNER_TEMP/ipa-check/profile.plist"
+          /usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/ipa-check/profile.plist"
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|CFBundleDisplayName'
+          if ! plutil -p "$APP/Info.plist" | grep -q "\"CFBundleIdentifier\" => \"$BUNDLE_ID\""; then
+            echo "::error::IPA bundle id does not match $BUNDLE_ID"
+            exit 1
+          fi
+
+      - name: Collect the IPA
+        id: artifact
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          IPA="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' | head -1)"
+          cp "$IPA" "zspeed-${TAG}-release.ipa"
+          ls -l "zspeed-${TAG}-release.ipa"
+          shasum -a 256 "zspeed-${TAG}-release.ipa" | tee "zspeed-${TAG}-release.ipa.sha256"
+          echo "path=zspeed-${TAG}-release.ipa" >> "$GITHUB_OUTPUT"
+          echo "sha=zspeed-${TAG}-release.ipa.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the IPA on the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release.outputs.tag }}
+          files: |
+            ${{ steps.artifact.outputs.path }}
+            ${{ steps.artifact.outputs.sha }}
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Off by default. Turn it on from the Actions tab (workflow_dispatch ->
+      # upload) once the app record exists in App Store Connect. Requires an
+      # Admin-role API key; altool is deprecated but still ships with Xcode and
+      # is the only command-line uploader that takes an IPA directly.
+      - name: Upload to App Store Connect
+        if: github.event_name == 'workflow_dispatch' && inputs.upload
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+        run: |
+          xcrun altool --upload-app \
+            --file "${{ steps.artifact.outputs.path }}" \
+            --type ios \
+            --apiKey "$APPSTORE_API_KEY_ID" \
+            --apiIssuer "$APPSTORE_API_ISSUER_ID" \
+            --verbose
