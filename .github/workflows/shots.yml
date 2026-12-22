@@ -1,0 +1,103 @@
+name: ZSpeed iOS screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: 'Runner label (macos-26, macos-15, macos-14)'
+        default: 'macos-26'
+      shots_guest:
+        description: 'Patch the app so it opens the customer shell without login'
+        default: 'true'
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.47.9'
+  BUNDLE_ID: 'com.zspeed.app'
+
+jobs:
+  shots:
+    runs-on: ${{ inputs.runner_label || 'macos-26' }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout app source
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Install flutterfire_cli
+        run: |
+          dart pub global activate flutterfire_cli
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
+
+      - name: Write assets/env
+        working-directory: app
+        run: |
+          # The app loads assets/env at startup with flutter_dotenv and only reads
+          # FCM_VAPID_KEY from it (web push). An empty value is enough on iOS.
+          printf 'FCM_VAPID_KEY=\n' > assets/env
+          cat assets/env
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cocoapods/repos
+            ~/Library/Caches/CocoaPods
+          key: pods-${{ runner.os }}-${{ hashFiles('app/ios/Podfile.lock') }}
+          restore-keys: pods-${{ runner.os }}-
+
+      - name: Patch the app for screenshot capture
+        run: |
+          if [ "${{ inputs.shots_guest || 'true' }}" = "true" ]; then
+            python3 scripts/patch_shots.py
+          fi
+
+      - name: flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Build for the simulator
+        working-directory: app
+        run: |
+          DART_DEFINES=""
+          if [ "${{ inputs.shots_guest || 'true' }}" = "true" ]; then
+            DART_DEFINES="--dart-define=SHOTS_GUEST=true"
+          fi
+          flutter build ios --simulator --debug $DART_DEFINES 2>&1 | tail -40
+          ls -la build/ios/iphonesimulator/
+
+      - name: Install idb (UI automation)
+        run: |
+          brew install facebook/fb/idb-companion > /tmp/brew.log 2>&1 || { tail -20 /tmp/brew.log; exit 1; }
+          python3 -m venv /tmp/idbenv
+          /tmp/idbenv/bin/pip install --quiet fb-idb
+          echo "/tmp/idbenv/bin" >> "$GITHUB_PATH"
+          idb --version || true
+
+      - name: Boot simulators, install, screenshot
+        run: bash scripts/run-shots.sh
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zspeed-screenshots
+          path: out/
+          retention-days: 14
