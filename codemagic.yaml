@@ -12,7 +12,7 @@ workflows:
           source: true
     environment:
       flutter: 3.47.9
-      xcode: latest
+      xcode: 16.4
       cocoapods: default
     scripts:
       - name: Write assets/env
