@@ -42,7 +42,7 @@ tree 01
 # The iOS notification permission dialog shows up a few seconds in; poll for it.
 for i in 1 2 3 4 5 6; do
   tree "dlg$i"
-  if tap_label "Don't Allow" "dlg$i" button; then echo "[tour] dismissed permission dialog"; break; fi
+  if tap_label "Don" "dlg$i" button; then echo "[tour] dismissed permission dialog"; break; fi
   sleep 3
 done
 sleep 2
@@ -64,4 +64,7 @@ tap_xy 215 500 6
 shot 07-vendor 4; tree 07
 swipe 215 700 215 250
 shot 08-vendor-scrolled 3; tree 08
+
+xcrun simctl spawn "$UDID" log show --last 4m --predicate 'process == "Runner"' --style compact > "$OUT/${PREFIX}-system.log" 2>&1 || true
+echo "[tour] system log lines: $(wc -l < "$OUT/${PREFIX}-system.log" 2>/dev/null || echo 0)"
 echo "[tour] done"

@@ -30,25 +30,21 @@ for key in ("_onboardingCompleted = isCompleted || kIsWeb;",
     assert key in src, 'gate anchor missing: ' + key
     src = src.replace(key, key[:-1] + " || const bool.fromEnvironment('SHOTS_GUEST');", 1)
 
-# 3. Show the customer shell instead of the login page
-old_gate = """    if (!authState.isAuthenticated) {
-      return const LoginPage();
-    }"""
-new_gate = """    if (!authState.isAuthenticated) {
-      if (const bool.fromEnvironment('SHOTS_GUEST')) {
-        return MainApp(
-          currentUser: AppUser(
-            id: 'shots-guest',
-            name: 'Guest',
-            email: 'guest@example.com',
-            type: UserType.customer,
-          ),
-        );
-      }
-      return const LoginPage();
-    }"""
-assert old_gate in src, 'auth gate anchor missing'
-src = src.replace(old_gate, new_gate, 1)
+# 3. Mount the customer shell as the app home, so it is never swapped in under
+#    the splash/onboarding branch (that swap trips a debug assertion).
+old_home = "                home: const AuthWrapper(),"
+new_home = """                home: const bool.fromEnvironment('SHOTS_GUEST')
+                    ? MainApp(
+                        currentUser: AppUser(
+                          id: 'shots-guest',
+                          name: 'Guest',
+                          email: 'guest@example.com',
+                          type: UserType.customer,
+                        ),
+                      )
+                    : const AuthWrapper(),"""
+assert old_home in src, 'home anchor missing'
+src = src.replace(old_home, new_home, 1)
 
 assert src != before
 open(path, 'w').write(src)
