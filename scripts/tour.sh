@@ -3,51 +3,61 @@
 # Usage: tour.sh <UDID> <OUTDIR> <prefix>
 set -uo pipefail
 UDID="$1"; OUT="$2"; PREFIX="$3"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
+
 shot() {
   local name="$1" wait="${2:-1}"
   sleep "$wait"
   xcrun simctl io "$UDID" screenshot "$OUT/${PREFIX}-${name}.png" >/dev/null 2>&1
-  local dims
-  dims=$(sips -g pixelWidth -g pixelHeight "$OUT/${PREFIX}-${name}.png" 2>/dev/null | awk '/pixel/{printf "%s ", $2}')
-  echo "[shot] ${PREFIX}-${name}.png ${dims}"
+  printf "[shot] %s-%s.png " "$PREFIX" "$name"
+  file -b "$OUT/${PREFIX}-${name}.png" | cut -d, -f2
 }
-tree() { idb ui describe-all --udid "$UDID" > "$OUT/${PREFIX}-tree-$1.json" 2>&1 || true; echo "[tree] $1 -> $(wc -c < "$OUT/${PREFIX}-tree-$1.json") bytes"; }
-tap() { idb ui tap --udid "$UDID" "$1" "$2" >/dev/null 2>&1; echo "[tap] $1,$2"; sleep "${3:-2}"; }
+tree() { idb ui describe-all --udid "$UDID" > "$OUT/${PREFIX}-tree-$1.json" 2>&1 || true; echo "[tree] $1 ($(wc -c < "$OUT/${PREFIX}-tree-$1.json") bytes)"; }
+tap_xy() { idb ui tap --udid "$UDID" "$1" "$2" >/dev/null 2>&1; echo "[tap] $1,$2"; sleep "${3:-2}"; }
 swipe() { idb ui swipe --udid "$UDID" "$1" "$2" "$3" "$4" --duration 0.25 >/dev/null 2>&1; echo "[swipe] $1,$2 -> $3,$4"; sleep 2; }
 
+# tap_label <label> <tree-tag> [role]
+tap_label() {
+  local coords
+  coords="$(python3 "$HERE/tap_label.py" "$OUT/${PREFIX}-tree-$2.json" "$1" "${3:-}" 2>/dev/null)"
+  if [ -n "$coords" ]; then
+    tap_xy $coords 2
+    return 0
+  fi
+  echo "[tap_label] no element matching '$1'"
+  return 1
+}
+
 echo "[tour] launch"
-xcrun simctl launch "$UDID" com.zspeed.app 2>&1 | tee "$OUT/${PREFIX}-launch.txt" || true
-sleep 10
-echo "[tour] running processes:"
-xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i zspeed | tee -a "$OUT/${PREFIX}-launch.txt" || echo "app not in launchctl list" | tee -a "$OUT/${PREFIX}-launch.txt"
+xcrun simctl launch --console "$UDID" com.zspeed.app > "$OUT/${PREFIX}-console.log" 2>&1 &
+LPID=$!
+sleep 22
+kill $LPID 2>/dev/null || true
+wait $LPID 2>/dev/null || true
+echo "[tour] console:"; tail -30 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
+
 shot 01-launch 1
-shot 02-launch 3
-shot 03-launch 4
-tree 03
+tree 01
 
-# Dismiss any startup dialog / promo banner without touching a real control.
-tap 215 120 2
-shot 04-after-dismiss 2
-tree 04
+# Notification permission dialog, then any startup promo dialog.
+tap_label "Don't Allow" 01 button || true
+shot 02-home 3
+tree 02
 
-# Bottom navigation: five tabs evenly spaced across a 430pt-wide screen.
-tap 43 880 3;  shot 10-tab0
-tap 129 880 3; shot 11-tab1
-tap 215 880 3; shot 12-tab2
-tap 301 880 3; shot 13-tab3
-tap 387 880 3; shot 14-tab4
-tree 14
+# Walk the customer shell tabs by their labels.
+tap_label "Browse" 02 || tap_xy 161 880
+shot 03-browse 3; tree 03
+tap_label "Cart" 03 || tap_xy 269 880
+shot 04-cart 3; tree 04
+tap_label "Track Order" 04 || tap_xy 376 880
+shot 05-tracking 3; tree 05
+tap_label "Home" 05 || tap_xy 54 880
+shot 06-home-again 3; tree 06
 
-# Back to the browse tab, open the first vendor card, then scroll the menu.
-tap 43 880 2
-tap 215 470 5
-shot 20-vendor
-tree 20
-swipe 215 700 215 300
-shot 21-vendor-scrolled 3
-
-# Crash / log evidence for the whole run
-xcrun simctl spawn "$UDID" log show --last 5m --predicate 'processImagePath CONTAINS "Runner" OR senderImagePath CONTAINS "Runner"' --style compact > "$OUT/${PREFIX}-system.log" 2>&1 || true
-mkdir -p "$OUT/crashes" && cp -v ~/Library/Logs/DiagnosticReports/*Runner* "$OUT/crashes/" 2>/dev/null | head -5 || echo "no crash reports"
+# Open the first vendor card on the home list.
+tap_xy 215 500 6
+shot 07-vendor 4; tree 07
+swipe 215 700 215 250
+shot 08-vendor-scrolled 3; tree 08
 echo "[tour] done"
