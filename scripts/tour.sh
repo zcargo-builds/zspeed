@@ -30,15 +30,11 @@ tap_label() {
 }
 
 echo "[tour] launch"
-xcrun simctl launch --console "$UDID" com.zspeed.app > "$OUT/${PREFIX}-console.log" 2>&1 &
-LPID=$!
-sleep 25
-kill $LPID 2>/dev/null || true
-wait $LPID 2>/dev/null || true
-echo "[tour] console ($(wc -c < "$OUT/${PREFIX}-console.log" 2>/dev/null || echo 0) bytes):"
-tail -60 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
-xcrun simctl spawn "$UDID" log show --last 2m --style compact 2>/dev/null | grep -iE "flutter|Runner|zspeed|assert" | tail -40 > "$OUT/${PREFIX}-system.log" || true
-echo "[tour] system log: $(wc -l < "$OUT/${PREFIX}-system.log" 2>/dev/null || echo 0) lines"
+# Plain launch: attaching simctl with --console and then killing it also kills
+# the app, which is what ended the earlier runs.
+xcrun simctl launch "$UDID" com.zspeed.app > "$OUT/${PREFIX}-launch.txt" 2>&1 || true
+cat "$OUT/${PREFIX}-launch.txt"
+sleep 12
 
 shot 01-launch 1
 tree 01
