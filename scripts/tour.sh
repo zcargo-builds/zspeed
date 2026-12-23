@@ -17,12 +17,10 @@ tap() { idb ui tap --udid "$UDID" "$1" "$2" >/dev/null 2>&1; echo "[tap] $1,$2";
 swipe() { idb ui swipe --udid "$UDID" "$1" "$2" "$3" "$4" --duration 0.25 >/dev/null 2>&1; echo "[swipe] $1,$2 -> $3,$4"; sleep 2; }
 
 echo "[tour] launch"
-xcrun simctl launch --console-pty "$UDID" com.zspeed.app > "$OUT/${PREFIX}-console.log" 2>&1 &
-sleep 12
-echo "[tour] console so far:"
-tail -40 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
+xcrun simctl launch "$UDID" com.zspeed.app 2>&1 | tee "$OUT/${PREFIX}-launch.txt" || true
+sleep 10
 echo "[tour] running processes:"
-xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i zspeed || echo "app not in launchctl list"
+xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i zspeed | tee -a "$OUT/${PREFIX}-launch.txt" || echo "app not in launchctl list" | tee -a "$OUT/${PREFIX}-launch.txt"
 shot 01-launch 1
 shot 02-launch 3
 shot 03-launch 4
@@ -50,5 +48,6 @@ swipe 215 700 215 300
 shot 21-vendor-scrolled 3
 
 # Crash / log evidence for the whole run
-xcrun simctl spawn "$UDID" log show --last 5m --predicate 'processImagePath CONTAINS "Runner"' > "$OUT/${PREFIX}-system.log" 2>&1 || true
+xcrun simctl spawn "$UDID" log show --last 5m --predicate 'processImagePath CONTAINS "Runner" OR senderImagePath CONTAINS "Runner"' --style compact > "$OUT/${PREFIX}-system.log" 2>&1 || true
+mkdir -p "$OUT/crashes" && cp -v ~/Library/Logs/DiagnosticReports/*Runner* "$OUT/crashes/" 2>/dev/null | head -5 || echo "no crash reports"
 echo "[tour] done"
