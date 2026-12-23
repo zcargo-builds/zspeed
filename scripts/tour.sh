@@ -23,11 +23,12 @@ shot 02-launch 3
 shot 03-launch 4
 tree 03
 
-# Screen is 430x932 points on the 6.7" device, 414x896 on the 6.5".
-SIZE=$(xcrun simctl io "$UDID" enumerate 2>/dev/null | head -20 || true)
-echo "[tour] device info: $SIZE"
+# Dismiss any startup dialog / promo banner without touching a real control.
+tap 215 120 2
+shot 04-after-dismiss 2
+tree 04
 
-# Bottom navigation: five tabs evenly spaced.
+# Bottom navigation: five tabs evenly spaced across a 430pt-wide screen.
 tap 43 880 3;  shot 10-tab0
 tap 129 880 3; shot 11-tab1
 tap 215 880 3; shot 12-tab2
@@ -35,10 +36,11 @@ tap 301 880 3; shot 13-tab3
 tap 387 880 3; shot 14-tab4
 tree 14
 
-# Back to home, then open the first vendor card.
+# Back to the browse tab, open the first vendor card, then scroll the menu.
 tap 43 880 2
-tap 215 470 5; shot 20-vendor
+tap 215 470 5
+shot 20-vendor
 tree 20
-swipe 8 500 400 500
-shot 21-after-back 3
+swipe 215 700 215 300
+shot 21-vendor-scrolled 3
 echo "[tour] done"
