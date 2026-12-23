@@ -44,6 +44,10 @@ cat "$OUT/${PREFIX}-launch.txt"
 sleep 12
 
 dismiss
+# The app asks for a delivery location right after sign-in; accept the default.
+tree preloc
+if tap_label "Confirm Location" preloc button; then echo "[tour] confirmed location"; sleep 5; fi
+dismiss
 shot 01-home 1
 tree 01
 
