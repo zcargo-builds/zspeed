@@ -30,21 +30,31 @@ for key in ("_onboardingCompleted = isCompleted || kIsWeb;",
     assert key in src, 'gate anchor missing: ' + key
     src = src.replace(key, key[:-1] + " || const bool.fromEnvironment('SHOTS_GUEST');", 1)
 
-# 3. Mount the customer shell as the app home, so it is never swapped in under
-#    the splash/onboarding branch (that swap trips a debug assertion).
-old_home = "                home: const AuthWrapper(),"
-new_home = """                home: const bool.fromEnvironment('SHOTS_GUEST')
-                    ? MainApp(
-                        currentUser: AppUser(
-                          id: 'shots-guest',
-                          name: 'Guest',
-                          email: 'guest@example.com',
-                          type: UserType.customer,
-                        ),
-                      )
-                    : const AuthWrapper(),"""
-assert old_home in src, 'home anchor missing'
-src = src.replace(old_home, new_home, 1)
+# 3. Sign the app in as a guest customer, at the auth-cubit level, so the whole
+#    tree follows the normal authenticated path (no widget swap, no null user).
+old_check = """  Future<void> checkAuthStatus() async {"""
+new_check = """  Future<void> checkAuthStatus() async {
+    if (const bool.fromEnvironment('SHOTS_GUEST')) {
+      emit(AuthState(
+        status: AuthStatus.authenticated,
+        user: AppUser(
+          id: 'shots-guest',
+          name: 'Guest',
+          email: 'guest@example.com',
+          type: UserType.customer,
+        ),
+      ));
+      return;
+    }
+"""
+cubit_path = path.replace('main.dart', 'cubit/auth_cubit.dart').replace('lib/auth_cubit', 'lib/features/auth/cubit/auth_cubit')
+if 'lib/features/auth/cubit/auth_cubit.dart' not in cubit_path:
+    cubit_path = 'lib/features/auth/cubit/auth_cubit.dart'
+cubit_src = open(cubit_path).read()
+assert old_check in cubit_src, 'checkAuthStatus anchor missing'
+cubit_src = cubit_src.replace(old_check, new_check, 1)
+open(cubit_path, 'w').write(cubit_src)
+print('patched', cubit_path)
 
 assert src != before
 open(path, 'w').write(src)
