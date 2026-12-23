@@ -46,7 +46,7 @@ run_set() { # $1 = label, $2 = device regex
   bash scripts/tour.sh "$udid" "$OUT" "$label"
 }
 
-run_set "67" "^(iPhone 16 Plus|iPhone 15 Pro Max|iPhone 16 Pro Max)$"
+run_set "67" "^(iPhone 16 Plus|iPhone 15 Plus|iPhone 15 Pro Max|iPhone 14 Pro Max)$"
 run_set "65" "^(iPhone 11 Pro Max|iPhone Xs Max)$"
 
 echo "=== results ==="

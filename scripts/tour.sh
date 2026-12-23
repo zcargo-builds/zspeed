@@ -17,8 +17,13 @@ tap() { idb ui tap --udid "$UDID" "$1" "$2" >/dev/null 2>&1; echo "[tap] $1,$2";
 swipe() { idb ui swipe --udid "$UDID" "$1" "$2" "$3" "$4" --duration 0.25 >/dev/null 2>&1; echo "[swipe] $1,$2 -> $3,$4"; sleep 2; }
 
 echo "[tour] launch"
-xcrun simctl launch "$UDID" com.zspeed.app 2>&1 || true
-shot 01-launch 4
+xcrun simctl launch --console-pty "$UDID" com.zspeed.app > "$OUT/${PREFIX}-console.log" 2>&1 &
+sleep 12
+echo "[tour] console so far:"
+tail -40 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
+echo "[tour] running processes:"
+xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i zspeed || echo "app not in launchctl list"
+shot 01-launch 1
 shot 02-launch 3
 shot 03-launch 4
 tree 03
@@ -43,4 +48,7 @@ shot 20-vendor
 tree 20
 swipe 215 700 215 300
 shot 21-vendor-scrolled 3
+
+# Crash / log evidence for the whole run
+xcrun simctl spawn "$UDID" log show --last 5m --predicate 'processImagePath CONTAINS "Runner"' > "$OUT/${PREFIX}-system.log" 2>&1 || true
 echo "[tour] done"
