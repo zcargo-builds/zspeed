@@ -65,15 +65,14 @@ shot 05-vendor 6; tree 05
 # First item in the store menu opens the item sheet; add it so the cart has content.
 tap_xy 118 623 4
 shot 06-item 2; tree 06
-if tap_label "Add to Cart" 06 button || tap_label "ADD TO CART" 06 button || tap_label "Add" 06 button; then
+if tap_label "Add item" 06 button || tap_label "Add to Cart" 06 button; then
   echo "[tour] added item to cart"; sleep 4
 else
-  echo "[tour] no add-to-cart control found"
+  echo "[tour] no add control found"
 fi
 shot 07-item-added 1; tree 07
-tap_label "Close" 07 button || tap_xy 40 70
-sleep 3
-tap_xy 269 880 4
+# Cart icon in the item header.
+tap_xy 397 86 5
 shot 08-cart 3; tree 08
 
 xcrun simctl spawn "$UDID" log show --last 4m --predicate 'process == "Runner"' --style compact > "$OUT/${PREFIX}-system.log" 2>&1 || true
