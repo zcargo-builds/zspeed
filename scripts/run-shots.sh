@@ -15,13 +15,13 @@ ios=[r for r in d if r.get("isAvailable") and "iOS" in r.get("identifier","")]
 print(ios[-1]["identifier"] if ios else "")'
 }
 
-pick_device() { # $1 = regex
+pick_device() { # $1 = regex over the human device name, e.g. '^iPhone 16 Plus$'
   xcrun simctl list devicetypes --json | python3 -c '
 import json,sys,re
 pat=re.compile(sys.argv[1])
 d=json.load(sys.stdin)["devicetypes"]
 for t in d:
-    if pat.search(t["identifier"]):
+    if pat.search(t.get("name","")):
         print(t["identifier"]); break' "$1"
 }
 
@@ -35,7 +35,7 @@ run_set() { # $1 = label, $2 = device regex
   local dev
   dev="$(pick_device "$pattern")"
   echo "[$label] device type: $dev"
-  [ -z "$dev" ] && { echo "::warning::no device type for $label"; return 0; }
+  if [ -z "$dev" ]; then echo "::error::no device type for $label"; return 1; fi
   local udid
   udid="$(xcrun simctl create "shots-$label" "$dev" "$RUNTIME" 2>&1)"
   echo "[$label] udid: $udid"
@@ -46,8 +46,8 @@ run_set() { # $1 = label, $2 = device regex
   bash scripts/tour.sh "$udid" "$OUT" "$label"
 }
 
-run_set "67" "iPhone 1[5-7] (Plus|Pro Max)$"
-run_set "65" "iPhone (11 Pro Max|XS Max)$"
+run_set "67" "^(iPhone 16 Plus|iPhone 15 Pro Max|iPhone 16 Pro Max)$"
+run_set "65" "^(iPhone 11 Pro Max|iPhone Xs Max)$"
 
 echo "=== results ==="
 ls -la "$OUT"
