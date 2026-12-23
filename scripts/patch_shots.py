@@ -12,7 +12,9 @@ No widget, text, layout or data is added, changed or faked.
 """
 import sys
 
-path = 'app/lib/main.dart'
+import os
+
+path = sys.argv[1] if len(sys.argv) > 1 else ('app/lib/main.dart' if os.path.exists('app/lib/main.dart') else 'lib/main.dart')
 src = open(path).read()
 before = src
 

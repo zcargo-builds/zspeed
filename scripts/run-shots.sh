@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
-APPDIR="$PWD/app"
+APPDIR="${APPDIR:-$PWD/app}"
+[ -d "$APPDIR" ] || APPDIR="$PWD"
 APP="$APPDIR/build/ios/iphonesimulator/Runner.app"
 OUT="$PWD/out"
 mkdir -p "$OUT"

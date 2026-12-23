@@ -1,0 +1,37 @@
+workflows:
+  zspeed-screenshots:
+    name: ZSpeed iOS screenshots
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: 3.47.9
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Write assets/env
+        script: printf 'FCM_VAPID_KEY=\n' > assets/env && cat assets/env
+      - name: Patch the app for screenshot capture
+        script: python3 scripts/patch_shots.py
+      - name: flutter pub get
+        script: flutter pub get
+      - name: Build for the simulator
+        script: flutter build ios --simulator --debug --dart-define=SHOTS_GUEST=true 2>&1 | tail -40
+      - name: Install idb
+        script: |
+          brew install facebook/fb/idb-companion > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
+          python3 -m venv /tmp/idbenv
+          /tmp/idbenv/bin/pip install --quiet fb-idb
+          echo "PATH=/tmp/idbenv/bin:$PATH" >> "$CM_ENV"
+      - name: Boot simulators, install, screenshot
+        script: bash scripts/run-shots.sh
+    artifacts:
+      - out/**/*.png
+      - out/**/*.txt
+      - out/**/*.json
+    publishing:
+      email:
+        recipients:
+          - umaressayed+zcargo-ci@gmail.com
+        notify:
+          success: true
+          failure: true
