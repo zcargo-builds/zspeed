@@ -43,9 +43,14 @@ echo "[tour] system log: $(wc -l < "$OUT/${PREFIX}-system.log" 2>/dev/null || ec
 shot 01-launch 1
 tree 01
 
-# Notification permission dialog, then any startup promo dialog.
-tap_label "Don't Allow" 01 button || true
-shot 02-home 3
+# The iOS notification permission dialog shows up a few seconds in; poll for it.
+for i in 1 2 3 4 5 6; do
+  tree "dlg$i"
+  if tap_label "Don't Allow" "dlg$i" button; then echo "[tour] dismissed permission dialog"; break; fi
+  sleep 3
+done
+sleep 2
+shot 02-home 1
 tree 02
 
 # Walk the customer shell tabs by their labels.
