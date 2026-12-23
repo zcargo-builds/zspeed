@@ -5,7 +5,12 @@
 set -uo pipefail
 APPDIR="${APPDIR:-$PWD/app}"
 [ -d "$APPDIR" ] || APPDIR="$PWD"
-APP="$APPDIR/build/ios/iphonesimulator/Runner.app"
+APP="$(find "$APPDIR/build/ios" -maxdepth 3 -type d -name Runner.app 2>/dev/null | head -1)"
+if [ -z "$APP" ]; then
+  echo "::error::Runner.app not found; build/ios contains:"
+  find "$APPDIR/build/ios" -maxdepth 2 2>/dev/null | head -30
+  exit 1
+fi
 OUT="$PWD/out"
 mkdir -p "$OUT"
 echo "app bundle: $APP"; ls -la "$APP" | head -5
