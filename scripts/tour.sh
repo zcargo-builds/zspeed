@@ -32,10 +32,13 @@ tap_label() {
 echo "[tour] launch"
 xcrun simctl launch --console "$UDID" com.zspeed.app > "$OUT/${PREFIX}-console.log" 2>&1 &
 LPID=$!
-sleep 22
+sleep 25
 kill $LPID 2>/dev/null || true
 wait $LPID 2>/dev/null || true
-echo "[tour] console:"; tail -30 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
+echo "[tour] console ($(wc -c < "$OUT/${PREFIX}-console.log" 2>/dev/null || echo 0) bytes):"
+tail -60 "$OUT/${PREFIX}-console.log" 2>/dev/null || true
+xcrun simctl spawn "$UDID" log show --last 2m --style compact 2>/dev/null | grep -iE "flutter|Runner|zspeed|assert" | tail -40 > "$OUT/${PREFIX}-system.log" || true
+echo "[tour] system log: $(wc -l < "$OUT/${PREFIX}-system.log" 2>/dev/null || echo 0) lines"
 
 shot 01-launch 1
 tree 01

@@ -39,7 +39,7 @@ old = """    if (!authState.isAuthenticated) {
     }"""
 new = """    if (!authState.isAuthenticated) {
       if (const bool.fromEnvironment('SHOTS_GUEST')) {
-        return AuthenticatedApp(
+        return MainApp(
           currentUser: AppUser(
             id: 'shots-guest',
             name: 'Guest',
