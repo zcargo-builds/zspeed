@@ -19,6 +19,10 @@ workflows:
         script: printf 'FCM_VAPID_KEY=\n' > assets/env && cat assets/env
       - name: Patch the app for screenshot capture
         script: python3 scripts/patch_shots.py
+      - name: Install flutterfire_cli
+        script: |
+          dart pub global activate flutterfire_cli
+          echo "PATH=$HOME/.pub-cache/bin:$PATH" >> "$CM_ENV"
       - name: flutter pub get
         script: flutter pub get
       - name: Build for the simulator
