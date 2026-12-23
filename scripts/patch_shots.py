@@ -30,23 +30,25 @@ for key in ("_onboardingCompleted = isCompleted || kIsWeb;",
     assert key in src, 'gate anchor missing: ' + key
     src = src.replace(key, key[:-1] + " || const bool.fromEnvironment('SHOTS_GUEST');", 1)
 
-# 3. Mount the customer shell before the splash branch
-anchor = "  Widget build(BuildContext context) {\n    final authState = context.watch<AuthCubit>().state;"
-assert anchor in src, 'build anchor missing'
-replacement = """  Widget build(BuildContext context) {
-    if (const bool.fromEnvironment('SHOTS_GUEST')) {
-      return MainApp(
-        currentUser: AppUser(
-          id: 'shots-guest',
-          name: 'Guest',
-          email: 'guest@example.com',
-          type: UserType.customer,
-        ),
-      );
-    }
-
-    final authState = context.watch<AuthCubit>().state;"""
-src = src.replace(anchor, replacement, 1)
+# 3. Show the customer shell instead of the login page
+old_gate = """    if (!authState.isAuthenticated) {
+      return const LoginPage();
+    }"""
+new_gate = """    if (!authState.isAuthenticated) {
+      if (const bool.fromEnvironment('SHOTS_GUEST')) {
+        return MainApp(
+          currentUser: AppUser(
+            id: 'shots-guest',
+            name: 'Guest',
+            email: 'guest@example.com',
+            type: UserType.customer,
+          ),
+        );
+      }
+      return const LoginPage();
+    }"""
+assert old_gate in src, 'auth gate anchor missing'
+src = src.replace(old_gate, new_gate, 1)
 
 assert src != before
 open(path, 'w').write(src)

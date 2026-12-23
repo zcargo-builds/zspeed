@@ -28,7 +28,10 @@ workflows:
       - name: Build for the simulator
         script: |
           set -o pipefail
-          flutter build ios --simulator --debug --dart-define=SHOTS_GUEST=true 2>&1 | tail -60
+          # Profile mode has no debug assertions and no debug overlays; fall back
+          # to debug if the toolchain refuses profile builds on the simulator.
+          flutter build ios --simulator --profile --dart-define=SHOTS_GUEST=true 2>&1 | tail -40 \
+            || flutter build ios --simulator --debug --dart-define=SHOTS_GUEST=true 2>&1 | tail -60
       - name: Install idb
         script: |
           brew install facebook/fb/idb-companion > /tmp/brew.log 2>&1 || tail -20 /tmp/brew.log
@@ -41,6 +44,7 @@ workflows:
       - out/**/*.png
       - out/**/*.txt
       - out/**/*.json
+      - out/**/*.log
     publishing:
       email:
         recipients:
